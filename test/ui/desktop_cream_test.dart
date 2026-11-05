@@ -118,6 +118,8 @@ void main() {
           d.crossAxisCount == 3;
     });
     expect(threeCols, isTrue, reason: '奶油桌面应使用三列卡片');
+    // 桌面侧栏已有品牌/问候,内容区不再重复 masthead
+    expect(find.text('今天听点什么？'), findsNothing);
   });
 
   testWidgets('桌面设置页内联三张主题卡(不弹底部面板)', (tester) async {

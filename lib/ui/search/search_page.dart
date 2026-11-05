@@ -486,6 +486,10 @@ class _HeaderState extends State<_Header> {
   @override
   Widget build(BuildContext context) {
     final ui = context.musicx;
+    final wide = MediaQuery.sizeOf(context).width >= 760;
+    // 桌面侧栏已经承载品牌/问候:纸墨红/奶油不在内容区重复一遍;
+    // 深海侧栏没有问候,内容区保留「晚上好」。
+    final showMasthead = !wide || ui.isDeepSea;
     final search = _searchField(context, ui);
     return Padding(
       padding: ui.isPaper
@@ -494,8 +498,10 @@ class _HeaderState extends State<_Header> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _masthead(context, ui),
-          const SizedBox(height: 10),
+          if (showMasthead) ...[
+            _masthead(context, ui),
+            const SizedBox(height: 10),
+          ],
           search,
         ],
       ),
