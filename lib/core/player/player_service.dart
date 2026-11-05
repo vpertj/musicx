@@ -76,8 +76,13 @@ class PlayerService {
   /// [MediaItem] 标签 —— 通知栏/锁屏的标题、封面、以及"锁屏下继续播"都依赖它。
   /// (此前用 setUrl,没有前台服务也没有元数据,息屏后播放会被系统冻结。)
   Future<void> playUrl(String url, {NowPlaying? nowPlaying}) async {
-    // 先停止旧播放,避免加载被打断抛 PlayerInterruptedException
-    await _player.stop();
+    // 不要先 stop():stop() 会把 just_audio 的 processingState 置为 idle,
+    // audio_service 收到 idle 就 stopSelf 拆掉前台服务与媒体会话;若此刻
+    // App 的任务已被划掉(Activity 已销毁),audio_service 会连后台 Flutter
+    // engine 一起销毁 —— 紧接着的 setAudioSource/play 落在已 detach 的引擎上,
+    // 表现为「划掉 App 后当前歌放完下一首起不来」,并且每切一首歌都要
+    // 拆/重建一次前台服务(Android 12+ 后台重启 FGS 有被拒风险)。
+    // setAudioSource 本身会打断旧音源,加载被打断的异常由控制层按 superseded 处理。
     final source = AudioSource.uri(
       Uri.parse(url),
       tag: (nowPlaying ??
