@@ -14,11 +14,14 @@ import 'package:musicx/core/search/recommend.dart';
 import 'package:musicx/core/search/source_selection.dart';
 import 'package:musicx/core/settings/settings_providers.dart';
 import 'package:musicx/ui/search/chart_detail_page.dart';
+import 'package:musicx/ui/widgets/artwork_view.dart';
 import 'package:musicx/ui/widgets/download_picker.dart';
 import 'package:musicx/ui/widgets/playlist_picker.dart';
 import 'package:musicx/ui/widgets/song_tile.dart';
 import 'package:musicx/core/download/download_controller.dart';
+import 'package:musicx/core/utils/format.dart';
 import 'package:musicx/models/music_item.dart';
+import 'package:musicx/theme/musicx_style.dart';
 
 /// 首页榜单区**预览**的歌曲数量。
 ///
@@ -309,6 +312,10 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     });
     final state = ref.watch(searchControllerProvider);
     final hasQuery = state.query.isNotEmpty;
+    final ui = context.musicx;
+    // 奶油桌面:内容区放宽到三列卡片;其余主题/手机保持 720 单列阅读宽度。
+    final wide = MediaQuery.sizeOf(context).width >= 760;
+    final maxWidth = ui.isCream && wide ? 1120.0 : 720.0;
 
     return Scaffold(
       body: SafeArea(
@@ -316,7 +323,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+            constraints: BoxConstraints(maxWidth: maxWidth),
             child: Column(
               children: [
                 _Header(
@@ -478,16 +485,114 @@ class _HeaderState extends State<_Header> {
 
   @override
   Widget build(BuildContext context) {
+    final ui = context.musicx;
+    final search = _searchField(context, ui);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+      padding: ui.isPaper
+          ? const EdgeInsets.fromLTRB(20, 12, 20, 6)
+          : const EdgeInsets.fromLTRB(18, 10, 18, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _masthead(context, ui),
+          const SizedBox(height: 10),
+          search,
+        ],
+      ),
+    );
+  }
+
+  /// 搜索框:三套主题三种形态(细线 / 玻璃 / 白色胶囊)。
+  Widget _searchField(BuildContext context, MusicxThemeData ui) {
+    final field = TextField(
+      controller: widget.controller,
+      textInputAction: TextInputAction.search,
+      onSubmitted: widget.onSubmit,
+      focusNode: _focus,
+      decoration: InputDecoration(
+        hintText: ui.isPaper ? '搜索歌曲、歌手、专辑' : '搜索歌曲、歌手',
+        prefixIcon: const Icon(AppIcons.search),
+        prefixIconConstraints: const BoxConstraints(minWidth: 34),
+        isDense: ui.isPaper,
+        contentPadding: ui.isPaper
+            ? const EdgeInsets.symmetric(vertical: 10)
+            : const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        filled: !ui.isPaper,
+        fillColor: ui.isPaper ? null : ui.surfaceAlt.withValues(alpha: .72),
+        border: ui.isPaper
+            ? UnderlineInputBorder(borderSide: BorderSide(color: ui.line))
+            : OutlineInputBorder(
+                borderRadius: BorderRadius.circular(ui.controlRadius),
+                borderSide: BorderSide(color: ui.line),
+              ),
+        enabledBorder: ui.isPaper
+            ? UnderlineInputBorder(borderSide: BorderSide(color: ui.line))
+            : OutlineInputBorder(
+                borderRadius: BorderRadius.circular(ui.controlRadius),
+                borderSide: BorderSide(color: ui.line),
+              ),
+        focusedBorder: ui.isPaper
+            ? UnderlineInputBorder(
+                borderSide: BorderSide(color: ui.accent, width: 1.2),
+              )
+            : OutlineInputBorder(
+                borderRadius: BorderRadius.circular(ui.controlRadius),
+                borderSide: BorderSide(color: ui.accent, width: 1.2),
+              ),
+        suffixIcon: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: widget.controller,
+          builder: (context, value, _) {
+            if (value.text.isEmpty) return const SizedBox.shrink();
+            return IconButton(
+              tooltip: '清空',
+              icon: const Icon(AppIcons.close, size: 20),
+              onPressed: widget.onClear,
+            );
+          },
+        ),
+      ),
+    );
+    if (!ui.isCream) return field;
+    // 奶油主题:白色胶囊 + 柔和投影(与首页卡片同一套圆润语言)。
+    return Container(
+      decoration: BoxDecoration(
+        color: ui.surface,
+        borderRadius: BorderRadius.circular(999),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFC97F5E).withValues(alpha: .10),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
       child: TextField(
         controller: widget.controller,
         textInputAction: TextInputAction.search,
         onSubmitted: widget.onSubmit,
         focusNode: _focus,
         decoration: InputDecoration(
-          hintText: '搜索歌曲 / 歌手 / 专辑',
+          hintText: '搜索歌曲、歌手、专辑',
           prefixIcon: const Icon(AppIcons.search),
+          filled: true,
+          fillColor: ui.surface,
+          hintStyle: TextStyle(color: ui.muted),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 12,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(999),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(999),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(999),
+            borderSide: BorderSide(color: ui.accent, width: 1.2),
+          ),
           suffixIcon: ValueListenableBuilder<TextEditingValue>(
             valueListenable: widget.controller,
             builder: (context, value, _) {
@@ -502,6 +607,83 @@ class _HeaderState extends State<_Header> {
         ),
       ),
     );
+  }
+
+  Widget _masthead(BuildContext context, MusicxThemeData ui) {
+    final textTheme = Theme.of(context).textTheme;
+    if (ui.isPaper) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'MusicX',
+            style: textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: ui.text,
+              letterSpacing: .02,
+            ),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            _dateLabel(),
+            style: TextStyle(
+              fontSize: 9,
+              letterSpacing: 1.6,
+              color: ui.muted,
+            ),
+          ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: ui.accentGradient,
+          ),
+          child: Icon(
+            AppIcons.music,
+            size: 16,
+            color: ui.isDeepSea ? const Color(0xFF071018) : Colors.white,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _timeGreeting(),
+              style: TextStyle(fontSize: 9, color: ui.muted),
+            ),
+            Text(
+              ui.isCream ? '今天听点什么？' : '今天想听点什么？',
+              style: textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: ui.text,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static String _dateLabel() {
+    final now = DateTime.now();
+    const week = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    return '${now.year}.${now.month.toString().padLeft(2, '0')}.'
+        '${now.day.toString().padLeft(2, '0')} · ${week[now.weekday - 1]}';
+  }
+
+  static String _timeGreeting() {
+    final h = DateTime.now().hour;
+    if (h < 6) return '夜深了';
+    if (h < 12) return '早上好';
+    if (h < 18) return '下午好';
+    return '晚上好';
   }
 }
 
@@ -700,13 +882,34 @@ class _IdleView extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    final ui = context.musicx;
+    final wide = MediaQuery.sizeOf(context).width >= 760;
 
     final list = ListView(
       // 下拉刷新需要列表本身可滚动:内容不足一屏时也要能下拉,
       // 因此始终给 AlwaysScrollableScrollPhysics。
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 20, 0, 24),
+      padding: EdgeInsets.fromLTRB(
+        ui.isPaper ? 20 : 18,
+        ui.isPaper ? 20 : 14,
+        0,
+        24,
+      ),
       children: [
+        // 深海主题:便当盒式 Hero(每日电台 + 两个榜单入口)。
+        if (ui.isDeepSea && hotSongs.isNotEmpty)
+          _DeepHero(
+            feature: hotSongs.first,
+            hotCount: hotSongs.length,
+            guessCount: guessSongs.length,
+            onPlayFeature: onPlayHot == null ? null : () => onPlayHot!(0),
+            onOpenChart: onOpenChart == null
+                ? null
+                : () => onOpenChart!(topListIndex),
+            onPlayGuess: onPlayGuess == null || guessSongs.isEmpty
+                ? null
+                : () => onPlayGuess!(0),
+          ),
         // 动态热歌榜(真实音源排行榜);拉不到时退回下面的静态关键词卡
         if (topLists.isNotEmpty) ...[
           _SectionTitle('排行榜', icon: AppIcons.fire),
@@ -743,10 +946,11 @@ class _IdleView extends StatelessWidget {
                 : () => onOpenChart!(topListIndex),
           ),
           const SizedBox(height: 12),
-          // 首页只放少量预览(列表形式,比卡片网格省空间);
-          // 完整榜单走右上角「查看全部」。
+          // 纸墨红 → 编号榜单行;深海 → 歌曲行;奶油 → 双列封面卡。
           _ChartList(
-            songs: hotSongs.take(kHomeChartPreview).toList(),
+            songs: hotSongs
+                .take(ui.isCream ? (wide ? 6 : 4) : kHomeChartPreview)
+                .toList(),
             onPlay: onPlayHot,
             onDownloadSong: onDownloadSong,
             onAddSong: onAddSong,
@@ -758,7 +962,9 @@ class _IdleView extends StatelessWidget {
           const SizedBox(height: 12),
           // 猜你喜欢同样用列表,保持与上方榜单一致的观感
           _ChartList(
-            songs: guessSongs.take(kHomeChartPreview).toList(),
+            songs: guessSongs
+                .take(ui.isCream ? (wide ? 6 : 4) : kHomeChartPreview)
+                .toList(),
             onPlay: onPlayGuess,
             onDownloadSong: onDownloadSong,
             onAddSong: onAddSong,
@@ -865,10 +1071,10 @@ class _IdleView extends StatelessWidget {
             padding: const EdgeInsets.only(right: 20),
             child: Material(
               color: scheme.surface,
-              borderRadius: BorderRadius.circular(AppRadius.card),
+              borderRadius: BorderRadius.circular(ui.cardRadius),
               child: InkWell(
                 onTap: onOpenPlugins,
-                borderRadius: BorderRadius.circular(AppRadius.card),
+                borderRadius: BorderRadius.circular(ui.cardRadius),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.lg,
@@ -882,9 +1088,8 @@ class _IdleView extends StatelessWidget {
                         width: 36,
                         height: 36,
                         decoration: BoxDecoration(
-                          // 遗留的紫粉渐变方块 → 品牌红浅底,与新色板一致。
                           color: scheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(AppRadius.control),
+                          borderRadius: BorderRadius.circular(ui.controlRadius),
                         ),
                         child: Icon(
                           AppIcons.extension,
@@ -927,6 +1132,215 @@ class _IdleView extends StatelessWidget {
     // 没有刷新回调时不套 RefreshIndicator,避免下拉出现"永远转不完"的指示器。
     if (onRefresh == null) return list;
     return RefreshIndicator(onRefresh: onRefresh!, child: list);
+  }
+}
+
+/// 深海主题首页 Hero:大卡「每日电台」+ 两个榜单入口。
+class _DeepHero extends StatelessWidget {
+  const _DeepHero({
+    required this.feature,
+    required this.hotCount,
+    required this.guessCount,
+    this.onPlayFeature,
+    this.onOpenChart,
+    this.onPlayGuess,
+  });
+
+  final MusicItem feature;
+  final int hotCount;
+  final int guessCount;
+  final VoidCallback? onPlayFeature;
+  final VoidCallback? onOpenChart;
+  final VoidCallback? onPlayGuess;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.musicx;
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(right: 20, bottom: 18),
+      child: SizedBox(
+        height: 118,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 5,
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(18),
+                child: InkWell(
+                  onTap: onPlayFeature,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Container(
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: ui.accent.withValues(alpha: .22),
+                      ),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          ui.accent.withValues(alpha: .18),
+                          ui.accent2.withValues(alpha: .16),
+                          ui.surface,
+                        ],
+                      ),
+                    ),
+                    child: Stack(
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: ui.accent.withValues(alpha: .16),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: ui.accent.withValues(alpha: .28),
+                                ),
+                              ),
+                              child: Text(
+                                '每日电台',
+                                style: TextStyle(
+                                  fontSize: 8,
+                                  color: ui.accent,
+                                  letterSpacing: .6,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              feature.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: ui.text,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              '${feature.artist ?? ''} · 为你精选',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: ui.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: ui.accent.withValues(alpha: .16),
+                              border: Border.all(
+                                color: ui.accent.withValues(alpha: .42),
+                              ),
+                            ),
+                            child: Icon(
+                              AppIcons.play,
+                              size: 12,
+                              color: ui.accent,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              flex: 3,
+              child: Column(
+                children: [
+                  Expanded(
+                    child: _DeepHeroTile(
+                      label: '热歌榜',
+                      value: '$hotCount 首',
+                      onTap: onOpenChart,
+                    ),
+                  ),
+                  const SizedBox(height: 9),
+                  Expanded(
+                    child: _DeepHeroTile(
+                      label: '猜你喜欢',
+                      value: '$guessCount 首',
+                      onTap: onPlayGuess,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DeepHeroTile extends StatelessWidget {
+  const _DeepHeroTile({
+    required this.label,
+    required this.value,
+    this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.musicx;
+    return Material(
+      color: ui.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: ui.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                label,
+                style: TextStyle(fontSize: 9, color: ui.muted),
+              ),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: ui.accent,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -1065,6 +1479,52 @@ class _ChartList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ui = context.musicx;
+    if (ui.isPaper) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 20),
+        child: Column(
+          children: [
+            for (var i = 0; i < songs.length; i++)
+              _PaperChartRow(
+                key: ValueKey('${songs[i].platform}|${songs[i].id}|$i'),
+                index: i,
+                song: songs[i],
+                onTap: onPlay == null ? null : () => onPlay!(i),
+                onDownload: onDownloadSong == null
+                    ? null
+                    : () => onDownloadSong!(songs[i]),
+              ),
+          ],
+        ),
+      );
+    }
+    if (ui.isCream) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 20),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // 奶油桌面:三列卡片;手机仍是双列。
+            final columns = constraints.maxWidth >= 640 ? 3 : 2;
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: songs.length,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                mainAxisExtent: columns == 3 ? 140 : 116,
+                crossAxisSpacing: 9,
+                mainAxisSpacing: 9,
+              ),
+              itemBuilder: (context, i) => _CreamChartCard(
+                song: songs[i],
+                onTap: onPlay == null ? null : () => onPlay!(i),
+              ),
+            );
+          },
+        ),
+      );
+    }
     return Padding(
       // 右侧留白与页面其他区块一致(ListView 的 padding 只管左侧)
       padding: const EdgeInsets.only(right: 20),
@@ -1086,6 +1546,195 @@ class _ChartList extends StatelessWidget {
               rankColor: scheme.primary,
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// 纸墨红榜单行:01 序号 + 标题/歌手 + 时长,细线分隔,无封面。
+class _PaperChartRow extends StatelessWidget {
+  const _PaperChartRow({
+    super.key,
+    required this.index,
+    required this.song,
+    required this.onTap,
+    this.onDownload,
+  });
+
+  final int index;
+  final MusicItem song;
+  final VoidCallback? onTap;
+  final VoidCallback? onDownload;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.musicx;
+    final isTop3 = index < 3;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: ui.line)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 28,
+              child: Text(
+                '${index + 1}'.padLeft(2, '0'),
+                style: TextStyle(
+                  fontSize: 9,
+                  letterSpacing: .6,
+                  color: isTop3 ? ui.accent : ui.muted,
+                  fontWeight: isTop3 ? FontWeight.w700 : FontWeight.w500,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    song.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: ui.text,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    song.artist ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 9, color: ui.muted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              formatMilliseconds(song.duration),
+              style: TextStyle(
+                fontSize: 9,
+                color: ui.muted,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (onDownload != null) ...[
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: '下载',
+                iconSize: 15,
+                visualDensity: VisualDensity.compact,
+                color: ui.muted,
+                icon: const Icon(AppIcons.download),
+                onPressed: onDownload,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 奶油主题榜单卡:封面 + 标题/歌手,双列。
+class _CreamChartCard extends StatelessWidget {
+  const _CreamChartCard({required this.song, this.onTap});
+
+  final MusicItem song;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.musicx;
+    final artHeight = MediaQuery.sizeOf(context).width >= 760 ? 86.0 : 66.0;
+    return Container(
+      decoration: BoxDecoration(
+        color: ui.surface,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFC97F5E).withValues(alpha: .10),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(7),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  height: artHeight,
+                  width: double.infinity,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(11),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.cover,
+                          clipBehavior: Clip.hardEdge,
+                          child: ArtworkView(
+                            url: song.artwork,
+                            size: 140,
+                            radius: 0,
+                          ),
+                        ),
+                        Positioned(
+                          right: 5,
+                          bottom: 5,
+                          child: Container(
+                            width: 20,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withValues(alpha: .88),
+                            ),
+                            child: Icon(
+                              AppIcons.play,
+                              size: 10,
+                              color: ui.accent,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  song.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: ui.text,
+                  ),
+                ),
+                Text(
+                  song.artist ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 8, color: ui.muted),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1517,16 +2166,26 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final style = Theme.of(context).textTheme.titleSmall?.copyWith(
-      fontSize: AppText.rowTitle,
-      fontWeight: FontWeight.w600,
-    );
+    final ui = context.musicx;
+    final style = ui.isPaper
+        ? Theme.of(context).textTheme.headlineSmall?.copyWith(
+            fontSize: 22,
+            fontWeight: FontWeight.w600,
+            letterSpacing: .04,
+            color: ui.text,
+          )
+        : Theme.of(context).textTheme.titleSmall?.copyWith(
+            fontSize: ui.isCream ? 15 : AppText.rowTitle,
+            fontWeight: FontWeight.w700,
+            color: ui.text,
+          );
 
     final title = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (icon != null) ...[
-          Icon(icon, size: AppSize.iconSmall, color: scheme.primary),
+        // 纸墨红用大标题 + 细线,不加图标(编辑式排版)。
+        if (icon != null && !ui.isPaper) ...[
+          Icon(icon, size: AppSize.iconSmall, color: ui.accent),
           const SizedBox(width: AppSpacing.xs + 2),
         ],
         Flexible(

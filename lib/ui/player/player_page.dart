@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:musicx/ui/icons.dart';
@@ -11,6 +13,7 @@ import 'package:musicx/core/player/player_controller.dart';
 import 'package:musicx/core/utils/format.dart';
 import 'package:musicx/models/lyric_line.dart';
 import 'package:musicx/models/music_item.dart';
+import 'package:musicx/theme/musicx_style.dart';
 import 'package:musicx/ui/desktop_lyrics/desktop_lyrics_service.dart';
 import 'package:musicx/ui/widgets/artwork_view.dart';
 import 'package:musicx/ui/widgets/seek_bar.dart';
@@ -31,8 +34,7 @@ class PlayerPage extends ConsumerWidget {
 
     return Scaffold(
       extendBody: true,
-      body: Container(
-        color: Theme.of(context).colorScheme.surface,
+      body: _PlayerBackdrop(
         child: SafeArea(
           child: song == null
               ? _EmptyPlayer(overlay: overlay)
@@ -64,6 +66,12 @@ class _PlayerBodyState extends State<_PlayerBody> {
   @override
   Widget build(BuildContext context) {
     final song = widget.state.current!;
+    final ui = context.musicx;
+    final progress = widget.state.duration.inMilliseconds > 0
+        ? (widget.state.position.inMilliseconds /
+                  widget.state.duration.inMilliseconds)
+              .clamp(0.0, 1.0)
+        : 0.0;
 
     return Column(
       children: [
@@ -98,93 +106,116 @@ class _PlayerBodyState extends State<_PlayerBody> {
         // 内容区:唱片 / 歌词(均不含进度条与控制,由底部固定控制台提供)
         // 桌面宽屏(>=760)左右分栏:左唱片、右信息;窄屏保持居中纵向
         Expanded(
-          child: _showLyric
-              ? _LyricView(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 760;
+              // 超宽桌面:右侧常驻播放队列(不必每次点开弹层)。
+              final showQueueRail = constraints.maxWidth >= 980;
+              final Widget main;
+              if (_showLyric) {
+                main = _LyricView(
                   lyric: widget.state.lyric,
                   position: widget.state.position,
-                )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final wide = constraints.maxWidth >= 760;
-                    if (wide) {
-                      return Row(
-                        children: [
-                          Expanded(
-                            flex: 5,
-                            child: Center(
-                              child: SingleChildScrollView(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 16,
-                                ),
-                                child: _Artwork(
-                                  song: song,
-                                  playing: widget.state.isPlaying,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const VerticalDivider(width: 1),
-                          Expanded(
-                            flex: 4,
-                            child: Column(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    36,
-                                    16,
-                                    36,
-                                    8,
-                                  ),
-                                  child: _SongInfo(
-                                    song: song,
-                                    error: widget.state.error,
-                                  ),
-                                ),
-                                // 宽屏唱片视图右侧同时显示滚动歌词
-                                Expanded(
-                                  child: _LyricView(
-                                    lyric: widget.state.lyric,
-                                    position: widget.state.position,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      );
-                    }
-                    return SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          const SizedBox(height: 8),
-                          _Artwork(
+                );
+              } else if (wide) {
+                main = Row(
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: _Artwork(
                             song: song,
                             playing: widget.state.isPlaying,
-                            compact: true,
+                            progress: progress,
                           ),
+                        ),
+                      ),
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      flex: 4,
+                      child: Column(
+                        children: [
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 36),
+                            padding: const EdgeInsets.fromLTRB(36, 16, 36, 8),
                             child: _SongInfo(
                               song: song,
                               error: widget.state.error,
                             ),
                           ),
-                          // 唱片视图下方原本是一大片空白:放 5 行滚动歌词,
-                          // 听歌时不切到「歌词」页也能看到当前句(用户诉求)。
-                          const SizedBox(height: 18),
-                          SizedBox(
-                            height: 150,
-                            child: _LyricWindow(
+                          // 宽屏唱片视图右侧同时显示滚动歌词
+                          Expanded(
+                            child: _LyricView(
                               lyric: widget.state.lyric,
                               position: widget.state.position,
                             ),
                           ),
-                          const SizedBox(height: 8),
                         ],
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  ],
+                );
+              } else {
+                main = SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 8),
+                      _Artwork(
+                        song: song,
+                        playing: widget.state.isPlaying,
+                        progress: progress,
+                        compact: true,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 36),
+                        child: _SongInfo(
+                          song: song,
+                          error: widget.state.error,
+                        ),
+                      ),
+                      // 唱片视图下方原本是一大片空白:放 5 行滚动歌词,
+                      // 听歌时不切到「歌词」页也能看到当前句(用户诉求)。
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        height: 150,
+                        child: ui.isCream
+                            ? Container(
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: ui.surface.withValues(alpha: .82),
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: _LyricWindow(
+                                  lyric: widget.state.lyric,
+                                  position: widget.state.position,
+                                ),
+                              )
+                            : _LyricWindow(
+                                lyric: widget.state.lyric,
+                                position: widget.state.position,
+                              ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+                );
+              }
+              if (!showQueueRail) return main;
+              return Row(
+                children: [
+                  Expanded(child: main),
+                  const _QueueRail(),
+                ],
+              );
+            },
+          ),
         ),
         // 底部固定控制台:进度条 + 时间 + 控制按钮,两种视图共用
         _BottomConsole(state: widget.state, ctrl: widget.ctrl),
@@ -218,12 +249,14 @@ class _ViewToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ui = context.musicx;
+    final radius = ui.isPaper ? 3.0 : ui.controlRadius;
     return Material(
       color: selected ? scheme.primary : Colors.transparent,
-      borderRadius: BorderRadius.circular(AppRadius.control),
+      borderRadius: BorderRadius.circular(radius),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.control),
+        borderRadius: BorderRadius.circular(radius),
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
@@ -235,13 +268,13 @@ class _ViewToggle extends StatelessWidget {
               Icon(
                 icon,
                 size: AppSize.iconSmall,
-                color: selected ? Colors.white : scheme.onSurfaceVariant,
+                color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
               ),
               const SizedBox(width: AppSpacing.xs + 1),
               Text(
                 label,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: selected ? Colors.white : scheme.onSurfaceVariant,
+                  color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 ),
               ),
@@ -265,20 +298,34 @@ class _BottomConsole extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ui = context.musicx;
     final isDark = scheme.brightness == Brightness.dark;
 
     return Container(
-      decoration: BoxDecoration(
-        // 底部与内容分层的柔和渐隐:浅色用表面色(避免黑蒙层显脏),深色用黑。
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.transparent,
-            (isDark ? Colors.black : scheme.surface).withValues(alpha: .35),
-          ],
-        ),
-      ),
+      decoration: ui.isPaper
+          ? BoxDecoration(
+              color: ui.background,
+              border: Border(top: BorderSide(color: ui.line)),
+            )
+          : ui.isCream
+          ? BoxDecoration(
+              color: ui.surface.withValues(alpha: .64),
+              border: Border(
+                top: BorderSide(color: ui.line.withValues(alpha: .7)),
+              ),
+            )
+          : BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.transparent,
+                  (isDark ? Colors.black : scheme.surface).withValues(
+                    alpha: .35,
+                  ),
+                ],
+              ),
+            ),
       child: SafeArea(
         top: false,
         child: Padding(
@@ -376,17 +423,20 @@ class _LyricWindow extends StatelessWidget {
   Widget _slot(BuildContext context, int lineIndex, int currentIndex) {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    final ui = context.musicx;
     // 超出范围:留空占位,保证当前句位置恒定(不跳动)
     if (lineIndex < 0 || lineIndex >= lyric.length) {
       return const SizedBox.shrink();
     }
     final current = lineIndex == currentIndex;
+    final activeColor = ui.isPaper ? ui.accent2 : ui.accent;
     return AnimatedDefaultTextStyle(
       duration: const Duration(milliseconds: 200),
       style: textTheme.bodyMedium!.copyWith(
+        fontFamily: ui.isPaper ? ui.displayFontFamily : null,
         fontSize: current ? 16 : 13,
         fontWeight: current ? FontWeight.w700 : FontWeight.w400,
-        color: current ? scheme.primary : scheme.onSurfaceVariant,
+        color: current ? activeColor : scheme.onSurfaceVariant,
         height: 1.3,
       ),
       child: Center(
@@ -602,7 +652,26 @@ class _SongInfo extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    final ui = context.musicx;
     final isWide = MediaQuery.sizeOf(context).width >= 760;
+    final titleStyle = ui.isPaper
+        ? textTheme.headlineSmall?.copyWith(
+            fontSize: 25,
+            fontWeight: FontWeight.w600,
+            height: 1.2,
+            color: ui.text,
+          )
+        : ui.isCream
+        ? textTheme.titleLarge?.copyWith(
+            fontSize: 21,
+            fontWeight: FontWeight.w700,
+            height: 1.25,
+            color: ui.text,
+          )
+        : textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            height: 1.25,
+          );
 
     return Column(
       crossAxisAlignment: isWide
@@ -614,10 +683,7 @@ class _SongInfo extends StatelessWidget {
           textAlign: isWide ? TextAlign.left : TextAlign.center,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            height: 1.25,
-          ),
+          style: titleStyle,
         ),
         const SizedBox(height: 8),
         Text(
@@ -658,6 +724,7 @@ class _Artwork extends StatefulWidget {
     required this.song,
     required this.playing,
     this.compact = false,
+    this.progress = 0,
   });
 
   final MusicItem song;
@@ -665,6 +732,9 @@ class _Artwork extends StatefulWidget {
 
   /// 紧凑模式:缩小唱片尺寸,适配矮窗口。
   final bool compact;
+
+  /// 当前播放进度 0~1(奶油主题的唱片进度环用)。
+  final double progress;
 
   @override
   State<_Artwork> createState() => _ArtworkState();
@@ -703,6 +773,71 @@ class _ArtworkState extends State<_Artwork>
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ui = context.musicx;
+    if (ui.isPaper) {
+      final box = widget.compact ? 200.0 : 230.0;
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Container(
+          width: box,
+          height: box,
+          decoration: BoxDecoration(
+            color: ui.surfaceAlt,
+            border: Border.all(color: ui.text, width: 1),
+          ),
+          child: Center(
+            child: RotationTransition(
+              turns: _spin,
+              child: _PaperVinyl(
+                song: widget.song,
+                size: box * .58,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (ui.isCream) {
+      final size = widget.compact ? 208.0 : 236.0;
+      final p = widget.progress.clamp(0.0, 1.0);
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Container(
+          width: size,
+          height: size,
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: SweepGradient(
+              colors: [ui.accent, ui.accent, ui.line, ui.line],
+              stops: [0, p, p, 1],
+              transform: const GradientRotation(-math.pi / 2),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: ui.accent.withValues(alpha: .18),
+                blurRadius: 36,
+                offset: const Offset(0, 14),
+              ),
+            ],
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: ui.surface,
+            ),
+            padding: const EdgeInsets.all(6),
+            child: ClipOval(
+              child: ArtworkView(
+                url: widget.song.artwork,
+                size: size - 24,
+                radius: 0,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final box = widget.compact ? 240.0 : 300.0;
     final halo = widget.compact ? 280.0 : 360.0;
     return FittedBox(
@@ -713,7 +848,7 @@ class _ArtworkState extends State<_Artwork>
         child: Stack(
           alignment: Alignment.center,
           children: [
-            // 背景光晕(品牌红,低饱和)
+            // 背景光晕(主题色,低饱和)
             Container(
               width: halo,
               height: halo,
@@ -735,6 +870,52 @@ class _ArtworkState extends State<_Artwork>
               child: _Disc(song: widget.song, size: widget.compact ? 230 : 280),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 纸墨红:方形画框内的黑胶(中心是朱砂标签)。
+class _PaperVinyl extends StatelessWidget {
+  const _PaperVinyl({required this.song, required this.size});
+
+  final MusicItem song;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.musicx;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [
+            ui.accent,
+            ui.accent,
+            const Color(0xFF2A2621),
+            const Color(0xFF1D1A16),
+          ],
+          stops: const [0, .34, .36, 1],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .18),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Center(
+        child: Container(
+          width: 9,
+          height: 9,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: ui.background,
+          ),
         ),
       ),
     );
@@ -942,34 +1123,39 @@ class _PlayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ui = context.musicx;
+    final bg = ui.isPaper ? ui.text : scheme.primary;
+    final fg = ui.isPaper ? ui.background : scheme.onPrimary;
     return Container(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: scheme.primary.withValues(alpha: .55),
-            blurRadius: 28,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        boxShadow: ui.isPaper
+            ? null
+            : [
+                BoxShadow(
+                  color: bg.withValues(alpha: .45),
+                  blurRadius: 26,
+                  offset: const Offset(0, 10),
+                ),
+              ],
       ),
       child: Material(
         color: Colors.transparent,
         shape: const CircleBorder(),
         child: Ink(
-          width: compact ? 62 : 74,
-          height: compact ? 62 : 74,
+          width: compact ? 62 : 72,
+          height: compact ? 62 : 72,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: scheme.primary,
+            color: bg,
           ),
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: onPressed,
             child: Icon(
               playing ? AppIcons.pause : AppIcons.play,
-              size: compact ? 36 : 42,
-              color: Colors.white,
+              size: compact ? 34 : 40,
+              color: fg,
             ),
           ),
         ),
@@ -1063,6 +1249,77 @@ class _NowPlayingActions extends ConsumerWidget {
             onPressed: () => showPlaylistPicker(context, ref, s),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 桌面超宽布局的常驻播放队列:省掉「点右上角打开底部弹层」这一步。
+class _QueueRail extends ConsumerWidget {
+  const _QueueRail();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(playerControllerProvider);
+    final ui = context.musicx;
+    final textTheme = Theme.of(context).textTheme;
+    // 用 Material 承载队列行:ListTile 的点击水波纹画在最近的 Material 上;
+    // 若直接给 Container 上背景色,水波纹会被盖住(Flutter 会报断言)。
+    return SizedBox(
+      width: 264,
+      child: Material(
+        color: ui.surface,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: ui.line)),
+          ),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Row(
+                  children: [
+                    Text(
+                      '播放队列',
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${state.queue.length} 首',
+                      style: TextStyle(fontSize: 9, color: ui.muted),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: state.queue.isEmpty
+                    ? Center(
+                        child: Text(
+                          '队列为空',
+                          style: TextStyle(fontSize: 11, color: ui.muted),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        itemCount: state.queue.length,
+                        itemBuilder: (context, i) {
+                          final song = state.queue[i];
+                          return SongTile(
+                            song: song,
+                            dense: true,
+                            highlighted: i == state.currentIndex,
+                            onTap: () => ref
+                                .read(playerControllerProvider.notifier)
+                                .playAt(i),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1219,6 +1476,73 @@ class _EmptyPlayer extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 播放页背景:三套主题各自的底色/氛围。
+///
+/// - 纸墨红:纯纸色(编辑式,不加装饰);
+/// - 深海电台:深海底色 + 两团青/紫光晕;
+/// - 奶油气泡:奶油到蜜桃的竖向渐变。
+class _PlayerBackdrop extends StatelessWidget {
+  const _PlayerBackdrop({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.musicx;
+    if (ui.isPaper) {
+      return Container(color: ui.background, child: child);
+    }
+    if (ui.isCream) {
+      return Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFFFF4E8), Color(0xFFFFE9E1)],
+          ),
+        ),
+        child: child,
+      );
+    }
+    return Container(
+      color: ui.background,
+      child: Stack(
+        children: [
+          Positioned(
+            left: -60,
+            top: 60,
+            child: _glow(240, ui.accent, .30),
+          ),
+          Positioned(
+            right: -80,
+            bottom: 120,
+            child: _glow(280, ui.accent2, .26),
+          ),
+          Positioned.fill(child: child),
+        ],
+      ),
+    );
+  }
+
+  Widget _glow(double size, Color color, double alpha) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [
+              color.withValues(alpha: alpha),
+              color.withValues(alpha: 0),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -12,7 +12,7 @@ import 'package:musicx/core/plugins/plugin_manager.dart';
 import 'package:musicx/core/providers.dart';
 import 'package:musicx/ui/desktop_lyrics/lyrics_glass.dart';
 import 'package:musicx/ui/plugins/lyrics_settings_page.dart';
-import 'package:musicx/theme/app_theme.dart';
+import 'package:musicx/theme/musicx_style.dart';
 import 'package:musicx/ui/plugins/plugin_page.dart';
 import 'package:musicx/ui/tokens.dart';
 
@@ -39,8 +39,11 @@ void main() {
           overrides: [
             pluginManagerProvider.overrideWithValue(PluginManager(tmp)),
           ],
-          // 套用真实主题:设置页的颜色断言只有在 AppTheme 下才有意义
-          child: MaterialApp(theme: AppTheme.light, home: const PluginPage()),
+          // 套用真实主题(纸墨红):设置页的颜色断言才有意义
+          child: MaterialApp(
+            theme: buildMusicxTheme(MusicxStyle.paper),
+            home: const PluginPage(),
+          ),
         ),
       );
       await Future<void>.delayed(const Duration(milliseconds: 400));
@@ -74,23 +77,24 @@ void main() {
         reason: '大卡副标题已移除(瘦身)');
   });
 
-  testWidgets('视觉契约:灰底 / 白卡圆角 14 / 行内图标统一 20 / 行高 56', (tester) async {
+  testWidgets('视觉契约:页面底色 / 卡片圆角 / 行内图标统一 20 / 行高 56', (tester) async {
     await pump(tester);
 
-    // ① 页面灰底:此前 0xFFFAFBFC 与白卡(纯白)几乎同色,卡片没有层次。
+    // ① 页面底色:跟随当前主题(纸墨红为暖纸色)。
     final ctx = tester.element(find.byType(PluginPage));
-    expect(Theme.of(ctx).scaffoldBackgroundColor, AppPalette.lightBackground);
+    final ui = Theme.of(ctx).extension<MusicxThemeData>()!;
+    expect(Theme.of(ctx).scaffoldBackgroundColor, ui.background);
 
-    // ② 分组是白卡 + 圆角 14(此前用 M3 默认 surfaceContainer,是紫灰色)。
-    final hasWhiteCard = tester
+    // ② 分组卡片:使用主题卡片色 + 主题圆角。
+    final hasCard = tester
         .widgetList<Container>(find.byType(Container))
         .any((c) {
       final d = c.decoration;
       return d is BoxDecoration &&
-          d.color == AppPalette.lightCard &&
-          d.borderRadius == BorderRadius.circular(AppRadius.card);
+          d.color == ui.surface &&
+          d.borderRadius == BorderRadius.circular(ui.cardRadius);
     });
-    expect(hasWhiteCard, isTrue, reason: '设置分组应是白卡 + 圆角 14');
+    expect(hasCard, isTrue, reason: '设置分组应使用主题卡片色与圆角');
 
     // ③ 行内图标统一 20(此前 18/20/22 混用,有的还套粉底方块)。
     // ④ 行高统一 56(此前各行随内容胖瘦不一,一眼就看得出参差)。

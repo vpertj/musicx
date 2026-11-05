@@ -19,7 +19,6 @@ import 'package:musicx/core/search/recommend.dart';
 import 'package:musicx/core/providers.dart';
 import 'package:musicx/ui/search/chart_detail_page.dart';
 import 'package:musicx/ui/search/search_page.dart';
-import 'package:musicx/ui/widgets/song_tile.dart';
 
 /// 假的插件管理器:只覆写榜单相关接口,不启动 isolate。
 /// 记录 topLists 被调用的次数,用于验证「下拉刷新确实重新拉取」。
@@ -95,27 +94,27 @@ void main() {
             const Duration(milliseconds: 120),
           ));
       await tester.pumpAndSettle();
-      if (find.byType(SongTile).evaluate().isNotEmpty) break;
+      if (find.text('榜单歌曲0').evaluate().isNotEmpty) break;
     }
   }
 
   testWidgets('榜单渲染为列表行(不再是卡片网格)', (tester) async {
     await pumpHome(tester);
 
-    // 列表行使用 SongTile;若仍是卡片网格则一个都不会出现
-    expect(
-      find.byType(SongTile),
-      findsWidgets,
-      reason: '排行榜应渲染为列表行(SongTile),而不是卡片网格',
-    );
-    // 卡片网格的标题+歌手堆叠结构不应再出现在榜单区域
+    // 纸墨红默认榜单:编号列表行,而不是卡片网格。
     expect(find.text('榜单歌曲0'), findsOneWidget);
+    expect(find.byType(GridView), findsNothing,
+        reason: '榜单应是列表行,不是卡片网格');
 
-    // 紧凑排列:单行高度应明显小于普通 SongTile(封面 52 → 40,
-    // 实测默认行高 76px、紧凑 64px)。用户反馈默认间距"有点大"。
-    final rowRect = tester.getRect(find.byType(SongTile).first);
-    expect(rowRect.height, lessThan(70.0),
-        reason: '榜单行应使用紧凑模式(dense),行高明显小于默认 SongTile(76px)');
+    // 单行高度应明显小于普通卡片/行(实测约 44~50px)。
+    final row = find
+        .ancestor(
+          of: find.text('榜单歌曲0'),
+          matching: find.byType(InkWell),
+        )
+        .first;
+    expect(tester.getRect(row).height, lessThan(70.0),
+        reason: '榜单行应紧凑,不能是占空间的大卡片');
   });
 
   testWidgets('区块标题显示真实榜单名(而非写死的「热门推荐」)', (tester) async {
@@ -131,14 +130,15 @@ void main() {
   testWidgets('榜单行带序号,前三名有强调色', (tester) async {
     await pumpHome(tester);
 
-    // 序号 1/2/3 应存在
-    expect(find.text('1'), findsWidgets);
-    expect(find.text('2'), findsWidgets);
-    expect(find.text('3'), findsWidgets);
+    // 纸墨红的序号是 01/02/03…(两位数,排版对齐)
+    expect(find.text('01'), findsWidgets);
+    expect(find.text('02'), findsWidgets);
+    expect(find.text('03'), findsWidgets);
+    expect(find.text('04'), findsWidgets);
 
     // 第 1 名与第 4 名的颜色应不同(前三名强调)
-    final t1 = tester.widget<Text>(find.text('1').first);
-    final t4 = tester.widget<Text>(find.text('4').first);
+    final t1 = tester.widget<Text>(find.text('01').first);
+    final t4 = tester.widget<Text>(find.text('04').first);
     expect(
       t1.style?.color,
       isNot(t4.style?.color),

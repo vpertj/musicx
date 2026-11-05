@@ -78,7 +78,11 @@ void main() {
         .map((e) => e['id'])
         .toList();
 
-    await tester.tap(find.byTooltip('从最近播放中移除').first);
+    // 头部 masthead/搜索框让内容整体下移:先滚到移除按钮再点。
+    final remove = find.byTooltip('从最近播放中移除').first;
+    await tester.ensureVisible(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(remove);
     await tester.pumpAndSettle();
 
     final after = container

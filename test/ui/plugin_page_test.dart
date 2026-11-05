@@ -52,7 +52,7 @@ void main() {
     expect(find.text('v0.1.0'), findsNothing);
   });
 
-  testWidgets('PluginPage appearance section toggles theme', (tester) async {
+  testWidgets('PluginPage appearance section opens theme picker', (tester) async {
     await tester.runAsync(() async {
       await tester.pumpWidget(
         ProviderScope(
@@ -66,10 +66,17 @@ void main() {
     });
     await tester.pumpAndSettle();
 
-    // 点击左侧「外观」菜单,右侧显示浅色/深色切换
+    // 点击左侧「外观」菜单,右侧显示主题行
     await tester.tap(find.text('外观'));
     await tester.pumpAndSettle();
-    expect(find.text('浅色'), findsOneWidget);
-    expect(find.text('深色'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-row-主题')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('settings-row-主题')));
+    await tester.pumpAndSettle();
+    expect(find.text('界面主题'), findsOneWidget);
+    expect(find.text('深海电台'), findsOneWidget);
   });
 }

@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:musicx/core/settings/settings_store.dart';
 import 'package:musicx/core/utils/app_paths.dart';
+import 'package:musicx/theme/musicx_style.dart';
 
 /// 当前搜索音源插件名;null 表示「自动」——按顺序尝试全部已装插件。
 /// 由发现页音源切换条与「我的」页设置共同读写。
@@ -29,35 +29,27 @@ final settingsStoreProvider = Provider<SettingsStore>(
   (ref) => SettingsStore(ref.watch(settingsFileProvider)),
 );
 
-/// 主题偏好:浅色(默认)/深色,持久化到设置文件。
-class ThemePreferenceController extends Notifier<ThemeMode> {
+/// 界面主题(纸墨红 / 深海电台 / 奶油气泡),持久化到设置文件。
+///
+/// 三套主题各有固定的明暗(纸墨红/奶油是浅色,深海是深色),不再与旧的
+/// light/dark 开关叠加,避免出现「原木色 + 深色模式」这种没设计过的组合。
+class MusicxStyleController extends Notifier<MusicxStyle> {
   @override
-  ThemeMode build() {
+  MusicxStyle build() {
     final map = ref.watch(settingsStoreProvider).readAll();
-    if (map['themeMode'] == 'dark') return ThemeMode.dark;
-    return ThemeMode.light;
+    return musicxStyleFromName(map['uiStyle'] as String?);
   }
 
-  void setDark() {
-    state = ThemeMode.dark;
-    _persist();
-  }
-
-  void setLight() {
-    state = ThemeMode.light;
-    _persist();
-  }
-
-  void _persist() {
-    ref
-        .read(settingsStoreProvider)
-        .merge({'themeMode': state == ThemeMode.dark ? 'dark' : 'light'});
+  void select(MusicxStyle style) {
+    if (state == style) return;
+    state = style;
+    ref.read(settingsStoreProvider).merge({'uiStyle': style.storageKey});
   }
 }
 
-final themePreferenceProvider =
-    NotifierProvider<ThemePreferenceController, ThemeMode>(
-      ThemePreferenceController.new,
+final musicxStyleProvider =
+    NotifierProvider<MusicxStyleController, MusicxStyle>(
+      MusicxStyleController.new,
     );
 
 

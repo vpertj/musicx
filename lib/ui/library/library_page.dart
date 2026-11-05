@@ -10,6 +10,7 @@ import 'package:musicx/core/library/library_controller.dart';
 import 'package:musicx/core/player/player_controller.dart';
 import 'package:musicx/models/music_item.dart';
 import 'package:musicx/models/playlist.dart';
+import 'package:musicx/theme/musicx_style.dart';
 import 'package:musicx/ui/downloads/download_page.dart';
 import 'package:musicx/ui/plugins/plugin_page.dart';
 import 'package:musicx/ui/widgets/song_tile.dart';
@@ -114,6 +115,9 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
     ).length; // 首位入口:下载音乐数量随下载实时更新
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final ui = context.musicx;
+    final wide = MediaQuery.sizeOf(context).width >= 760;
+    final maxWidth = ui.isCream && wide ? 1120.0 : 720.0;
 
     final songs = _selected == null
         ? lib.favorites
@@ -188,7 +192,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -264,7 +268,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                             gridDelegate:
                                 const SliverGridDelegateWithFixedCrossAxisCount(
                                   crossAxisCount: 2,
-                                  mainAxisExtent: 64,
+                                  mainAxisExtent: 72,
                                   crossAxisSpacing: 12,
                                   mainAxisSpacing: 12,
                                 ),
@@ -440,59 +444,82 @@ class _PlaylistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    return Material(
-      color: selected
-          ? scheme.primaryContainer.withValues(alpha: .55)
-          : scheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: selected
-                      ? scheme.primary
-                      : scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(AppRadius.control),
+    final ui = context.musicx;
+    final radius = ui.isPaper ? 4.0 : 14.0;
+    return Container(
+      decoration: BoxDecoration(
+        color: selected
+            ? ui.accent.withValues(alpha: ui.isDark ? .16 : .10)
+            : ui.surface,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+          color: selected ? ui.accent.withValues(alpha: .55) : ui.line,
+        ),
+        boxShadow: ui.isCream
+            ? [
+                BoxShadow(
+                  color: const Color(0xFFC97F5E).withValues(alpha: .08),
+                  blurRadius: 14,
+                  offset: const Offset(0, 5),
                 ),
-                child: Icon(
-                  AppIcons.queue,
-                  size: 18,
-                  color: selected ? Colors.white : scheme.onSurfaceVariant,
+              ]
+            : null,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(radius),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    gradient: ui.accentGradient,
+                    borderRadius: BorderRadius.circular(ui.isPaper ? 3 : 10),
+                  ),
+                  child: Icon(
+                    AppIcons.queue,
+                    size: 17,
+                    color: ui.isDeepSea
+                        ? const Color(0xFF071018)
+                        : Colors.white,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodyMedium?.copyWith(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: ui.text,
+                        ),
                       ),
-                    ),
-                    Text(
-                      '$count 首',
-                      style: textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                      Text(
+                        '$count 首',
+                        style: textTheme.labelSmall?.copyWith(
+                          fontSize: 9,
+                          color: ui.muted,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                if (selected)
+                  Icon(AppIcons.check, size: 15, color: ui.accent),
+              ],
+            ),
           ),
         ),
       ),
@@ -509,16 +536,18 @@ class _CategoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final ui = context.musicx;
+    final radius = ui.isPaper ? 4.0 : ui.controlRadius;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Material(
         color: category.selected
-            ? scheme.primaryContainer
+            ? ui.accent.withValues(alpha: ui.isDark ? .16 : .10)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.control),
+        borderRadius: BorderRadius.circular(radius),
         child: InkWell(
           onTap: category.onTap,
-          borderRadius: BorderRadius.circular(AppRadius.control),
+          borderRadius: BorderRadius.circular(radius),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             child: Row(
@@ -527,7 +556,7 @@ class _CategoryTile extends StatelessWidget {
                   category.icon,
                   size: 18,
                   color: category.selected
-                      ? scheme.onPrimaryContainer
+                      ? ui.accent
                       : scheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 10),
@@ -541,7 +570,7 @@ class _CategoryTile extends StatelessWidget {
                           ? FontWeight.w700
                           : FontWeight.w500,
                       color: category.selected
-                          ? scheme.onPrimaryContainer
+                          ? ui.text
                           : scheme.onSurface,
                     ),
                   ),
@@ -550,7 +579,7 @@ class _CategoryTile extends StatelessWidget {
                   Icon(
                     AppIcons.check,
                     size: 16,
-                    color: scheme.onPrimaryContainer,
+                    color: ui.accent,
                   ),
               ],
             ),

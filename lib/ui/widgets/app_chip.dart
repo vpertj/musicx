@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:musicx/ui/tokens.dart';
+import 'package:musicx/theme/musicx_style.dart';
 
 /// 全局统一芯片(选择类)。
 ///
@@ -33,22 +34,25 @@ class AppChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final ui = context.musicx;
     final leading = selected ? (selectedIcon ?? icon) : icon;
+    final radius = ui.isPaper ? 3.0 : ui.pillRadius;
+    final foreground = selected ? scheme.onPrimary : ui.muted;
     return Material(
       color: selected ? scheme.primary : scheme.surface,
-      borderRadius: BorderRadius.circular(AppRadius.chip),
+      borderRadius: BorderRadius.circular(radius),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.chip),
+        borderRadius: BorderRadius.circular(radius),
         child: Container(
           height: AppSize.chipHeight,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.chip),
-            // 未选中加一道极细描边:灰底 + 白卡上仍能看清边界。
+            borderRadius: BorderRadius.circular(radius),
+            // 未选中加一道极细描边:浅色主题下灰底 + 白卡也能看清边界。
             border: selected
                 ? null
-                : Border.all(color: scheme.outlineVariant, width: 1),
+                : Border.all(color: ui.line, width: 1),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -57,7 +61,7 @@ class AppChip extends StatelessWidget {
                 Icon(
                   leading,
                   size: AppSize.iconSmall,
-                  color: selected ? Colors.white : scheme.onSurfaceVariant,
+                  color: foreground,
                 ),
                 const SizedBox(width: AppSpacing.xs + 2),
               ],
@@ -65,7 +69,7 @@ class AppChip extends StatelessWidget {
                 label,
                 style: textTheme.labelMedium?.copyWith(
                   fontSize: AppText.rowSubtitle,
-                  color: selected ? Colors.white : scheme.onSurfaceVariant,
+                  color: foreground,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:musicx/core/library/library_controller.dart';
 import 'package:musicx/main.dart';
+import 'package:musicx/ui/widgets/app_bottom_nav.dart';
 
 void main() {
   setUp(() {
@@ -20,7 +21,7 @@ void main() {
     await setWidth(tester, 500);
     await tester.pumpWidget(const ProviderScope(child: MusicxApp()));
 
-    final navBar = find.byType(NavigationBar);
+    final navBar = find.byType(AppBottomNav);
     expect(navBar, findsOneWidget);
 
     // 发现页:搜索框 + 热门推荐
@@ -43,7 +44,7 @@ void main() {
     // 切到设置页:插件/设置内容
     await tester.tap(find.descendant(of: navBar, matching: find.text('设置')));
     await tester.pumpAndSettle();
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(AppBottomNav), findsOneWidget);
   });
 
   testWidgets('宽窗口(桌面):左侧导航栏', (tester) async {
@@ -51,7 +52,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: MusicxApp()));
 
     // 桌面模式无底部导航,有侧边栏导航项
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(AppBottomNav), findsNothing);
     expect(find.text('发现'), findsOneWidget);
     expect(find.text('我的'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget);

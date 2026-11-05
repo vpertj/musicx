@@ -13,7 +13,7 @@ import 'package:musicx/core/providers.dart'
     show pluginManagerProvider, pluginListProvider;
 import 'package:musicx/core/settings/settings_providers.dart';
 import 'package:musicx/models/plugin_source.dart';
-import 'package:musicx/theme/app_theme.dart';
+import 'package:musicx/theme/musicx_style.dart';
 import 'package:musicx/core/plugins/bundled_install.dart';
 import 'package:musicx/core/plugins/bundled_plugins.dart';
 import 'package:musicx/ui/desktop_lyrics/desktop_lyrics_service.dart';
@@ -510,12 +510,14 @@ class _PluginPageState extends ConsumerState<PluginPage> {
                             width: 38,
                             height: 38,
                             decoration: BoxDecoration(
-                              gradient: AppTheme.softGradient,
+                              gradient: context.musicx.softGradient,
                               borderRadius: BorderRadius.circular(AppRadius.chip),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               AppIcons.extension,
-                              color: Colors.white,
+                              color: context.musicx.isDeepSea
+                                  ? const Color(0xFF071018)
+                                  : Colors.white,
                               size: 18,
                             ),
                           ),
@@ -674,11 +676,14 @@ class _PluginPageState extends ConsumerState<PluginPage> {
         ];
       case _SettingsSection.appearance:
         final lyrics = ref.watch(desktopLyricsSettingsProvider);
+        final wide = MediaQuery.sizeOf(context).width >= 980;
         return [
           _SettingsGroup(
             title: '外观',
             children: [
-              _AppearanceSection(),
+              // 桌面宽屏:三张主题卡片并排(不用再点开底部面板);
+              // 窄屏/手机保持一行摘要 + 底部选择面板。
+              if (wide) const _ThemePickerInline() else const _AppearanceSection(),
               if (DesktopLyricsService.supported)
                 _MenuItemRow(
                   icon: AppIcons.lyricsActive,
@@ -862,76 +867,330 @@ class _PluginPageState extends ConsumerState<PluginPage> {
   }
 }
 
-/// 外观切换:浅色 / 深色(持久化到设置文件)。
+/// 界面主题入口:一行摘要,点开三选一(纸墨红 / 深海电台 / 奶油气泡)。
+///
+/// 不做内联分段控件:主题带完整配色与排版,需要色块预览才选得明白;
+/// 行高保持 56,与其它设置项对齐。
 class _AppearanceSection extends ConsumerWidget {
   const _AppearanceSection();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final mode = ref.watch(themePreferenceProvider);
-    final notifier = ref.read(themePreferenceProvider.notifier);
+    final style = ref.watch(musicxStyleProvider);
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     return SizedBox(
       key: const ValueKey('settings-row-主题'),
       height: AppSize.rowHeight,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-        child: Row(
-          children: [
-            Icon(AppIcons.palette, size: AppSize.icon, color: scheme.onSurfaceVariant),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Text(
-                '主题',
-                style: textTheme.bodyMedium?.copyWith(
-                  fontSize: AppText.rowTitle,
-                  fontWeight: FontWeight.w500,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _openThemePicker(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: Row(
+              children: [
+                Icon(
+                  AppIcons.palette,
+                  size: AppSize.icon,
+                  color: scheme.onSurfaceVariant,
                 ),
-              ),
-            ),
-            // 紧凑分段控件:此前高度接近 56、圆角大,是页面里最抢眼的控件。
-            SegmentedButton<ThemeMode>(
-              emptySelectionAllowed: false,
-              showSelectedIcon: false,
-              style: ButtonStyle(
-                visualDensity: VisualDensity.compact,
-                minimumSize: const WidgetStatePropertyAll(Size(0, 32)),
-                padding: const WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                ),
-                textStyle: const WidgetStatePropertyAll(
-                  TextStyle(fontSize: AppText.rowSubtitle, fontWeight: FontWeight.w500),
-                ),
-                shape: WidgetStatePropertyAll(
-                  RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.control),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    '主题',
+                    style: textTheme.bodyMedium?.copyWith(
+                      fontSize: AppText.rowTitle,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
-              ),
-              segments: const [
-                ButtonSegment(
-                  value: ThemeMode.light,
-                  label: Text('浅色'),
-                  icon: Icon(AppIcons.lightMode),
+                Text(
+                  style.label,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
-                ButtonSegment(
-                  value: ThemeMode.dark,
-                  label: Text('深色'),
-                  icon: Icon(AppIcons.darkMode),
+                const SizedBox(width: 2),
+                Icon(
+                  AppIcons.chevronRight,
+                  size: 18,
+                  color: scheme.outline,
                 ),
               ],
-              selected: {mode},
-              onSelectionChanged: (s) {
-                if (s.contains(ThemeMode.dark)) {
-                  notifier.setDark();
-                } else {
-                  notifier.setLight();
-                }
-              },
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openThemePicker(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => const _ThemePickerSheet(),
+    );
+  }
+}
+
+/// 主题选择面板:三张带色板预览的选项,点选即生效(实时预览)。
+class _ThemePickerSheet extends ConsumerWidget {
+  const _ThemePickerSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(musicxStyleProvider);
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '界面主题',
+                    style: textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  child: const Text('完成'),
+                ),
+              ],
+            ),
+            Text(
+              '配色、字体与首页/播放页排版会一起切换',
+              style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 14),
+            for (final info in musicxStyleCatalog)
+              _ThemeOption(
+                info: info,
+                selected: info.style == current,
+                onTap: () =>
+                    ref.read(musicxStyleProvider.notifier).select(info.style),
+              ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ThemeOption extends StatelessWidget {
+  const _ThemeOption({
+    required this.info,
+    required this.selected,
+    required this.onTap,
+    this.wide = false,
+  });
+
+  final MusicxStyleInfo info;
+  final bool selected;
+  final VoidCallback onTap;
+
+  /// 桌面内联模式:色板铺满卡片顶部,文字在下方排两行。
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.musicx;
+    final textTheme = Theme.of(context).textTheme;
+    final swatches = wide
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(7),
+            child: SizedBox(
+              height: 34,
+              child: Row(
+                children: [
+                  for (final c in info.swatches)
+                    Expanded(
+                      child: Container(
+                        color: c,
+                        foregroundDecoration: BoxDecoration(
+                          border: Border(
+                            right: BorderSide(
+                              color: Colors.black.withValues(alpha: .08),
+                              width: .5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          )
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final c in info.swatches)
+                  Container(
+                    width: 16,
+                    height: 44,
+                    color: c,
+                    foregroundDecoration: BoxDecoration(
+                      border: Border(
+                        right: BorderSide(
+                          color: Colors.black.withValues(alpha: .08),
+                          width: .5,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+
+    final body = wide
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              swatches,
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      info.style.label,
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (selected)
+                    Icon(
+                      AppIcons.checkCircle,
+                      size: 17,
+                      color: ui.accent,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                info.style.tagline,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(color: ui.muted),
+              ),
+            ],
+          )
+        : Row(
+            children: [
+              swatches,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      info.style.label,
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      info.style.tagline,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall?.copyWith(color: ui.muted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                selected ? AppIcons.checkCircle : AppIcons.circle,
+                size: 20,
+                color: selected ? ui.accent : ui.line,
+              ),
+            ],
+          );
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: wide ? 0 : 10),
+      child: Material(
+        color: ui.surface,
+        borderRadius: BorderRadius.circular(ui.cardRadius),
+        child: InkWell(
+          key: ValueKey('theme-option-${info.style.storageKey}'),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(ui.cardRadius),
+          child: Container(
+            padding: EdgeInsets.all(wide ? 10 : 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(ui.cardRadius),
+              border: Border.all(
+                color: selected ? ui.accent : ui.line,
+                width: selected ? 1.6 : 1,
+              ),
+            ),
+            child: body,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 桌面设置页的内联主题选择:三张卡片并排,点选即生效。
+class _ThemePickerInline extends ConsumerWidget {
+  const _ThemePickerInline();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(musicxStyleProvider);
+    final textTheme = Theme.of(context).textTheme;
+    final ui = context.musicx;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '界面主题',
+            style: textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: ui.muted,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < musicxStyleCatalog.length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(
+                  child: _ThemeOption(
+                    info: musicxStyleCatalog[i],
+                    selected: musicxStyleCatalog[i].style == current,
+                    onTap: () => ref
+                        .read(musicxStyleProvider.notifier)
+                        .select(musicxStyleCatalog[i].style),
+                    wide: true,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '配色、字体与首页/播放页排版会一起切换',
+            style: textTheme.bodySmall?.copyWith(color: ui.muted),
+          ),
+        ],
       ),
     );
   }
@@ -1289,12 +1548,14 @@ class _PluginCard extends StatelessWidget {
               width: 52,
               height: 52,
               decoration: BoxDecoration(
-                gradient: AppTheme.softGradient,
+                gradient: context.musicx.softGradient,
                 borderRadius: BorderRadius.circular(AppRadius.control),
               ),
-              child: const Icon(
+              child: Icon(
                 AppIcons.extension,
-                color: Colors.white,
+                color: context.musicx.isDeepSea
+                    ? const Color(0xFF071018)
+                    : Colors.white,
                 size: 24,
               ),
             ),
@@ -1425,12 +1686,14 @@ class _EmptyPlugins extends StatelessWidget {
               width: 96,
               height: 96,
               decoration: BoxDecoration(
-                gradient: AppTheme.softGradient,
+                gradient: context.musicx.softGradient,
                 borderRadius: BorderRadius.circular(AppRadius.card),
               ),
-              child: const Icon(
+              child: Icon(
                 AppIcons.extension,
-                color: Colors.white,
+                color: context.musicx.isDeepSea
+                    ? const Color(0xFF071018)
+                    : Colors.white,
                 size: 42,
               ),
             ),
@@ -1527,12 +1790,14 @@ class _SourceSheet extends StatelessWidget {
                     width: 42,
                     height: 42,
                     decoration: BoxDecoration(
-                      gradient: AppTheme.softGradient,
+                      gradient: context.musicx.softGradient,
                       borderRadius: BorderRadius.circular(AppRadius.control),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       AppIcons.extension,
-                      color: Colors.white,
+                      color: context.musicx.isDeepSea
+                          ? const Color(0xFF071018)
+                          : Colors.white,
                       size: 20,
                     ),
                   ),
@@ -1752,9 +2017,9 @@ class _SettingsGroup extends StatelessWidget {
         ),
         Container(
           decoration: BoxDecoration(
-            // 白卡:此前用 M3 默认的 surfaceContainer(淡紫灰),在灰底上显脏。
+            // 统一卡片:颜色/圆角跟随当前界面主题。
             color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(AppRadius.card),
+            borderRadius: BorderRadius.circular(context.musicx.cardRadius),
           ),
           // 统一布局:组内是「行 + 内缩分割线」,行高由各行自己保证(56),
           // 卡片本身不再加横向内边距 —— 行的 16px 内边距就是卡片内容边距,

@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:musicx/core/settings/settings_providers.dart';
 import 'package:musicx/core/updater/apk_installer.dart';
 import 'package:musicx/core/utils/app_paths.dart';
-import 'package:musicx/theme/app_theme.dart';
+import 'package:musicx/theme/musicx_style.dart';
 import 'package:musicx/ui/desktop_lyrics/lyrics_window.dart';
 import 'ui/home_shell.dart';
 
@@ -84,15 +84,31 @@ class MusicxApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // 主题偏好:默认浅色,手动切深色(持久化)。
-    final themeMode = ref.watch(themePreferenceProvider);
-    return MaterialApp(
-      title: 'MusicX',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: themeMode,
-      home: const HomeShell(),
+    // 三套界面主题各自带固定明暗(纸墨红/奶油浅色,深海深色),
+    // 因此不再叠加旧的 light/dark 开关。
+    final style = ref.watch(musicxStyleProvider);
+    final theme = buildMusicxTheme(style);
+    final dark = theme.brightness == Brightness.dark;
+    // 系统状态栏/导航栏跟随主题:深海是深色底,若沿用浅色系统栏会割裂。
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: theme.scaffoldBackgroundColor,
+        systemNavigationBarIconBrightness: dark
+            ? Brightness.light
+            : Brightness.dark,
+        systemNavigationBarDividerColor: Colors.transparent,
+      ),
+      child: MaterialApp(
+        title: 'MusicX',
+        debugShowCheckedModeBanner: false,
+        theme: theme,
+        darkTheme: theme,
+        themeMode: ThemeMode.light,
+        home: const HomeShell(),
+      ),
     );
   }
 }

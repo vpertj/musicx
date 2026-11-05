@@ -11,7 +11,7 @@ import 'package:musicx/core/player/player_controller.dart';
 import 'package:musicx/core/settings/desktop_lyrics_settings.dart';
 import 'package:musicx/core/tray/tray_service.dart';
 import 'package:musicx/core/updater/update_controller.dart';
-import 'package:musicx/theme/app_theme.dart';
+import 'package:musicx/theme/musicx_style.dart';
 import 'package:musicx/ui/desktop_lyrics/desktop_lyrics_service.dart';
 import 'package:musicx/ui/downloads/download_page.dart';
 import 'package:musicx/ui/library/library_page.dart';
@@ -19,6 +19,7 @@ import 'package:musicx/ui/player/player_page.dart';
 import 'package:musicx/ui/plugins/plugin_page.dart';
 import 'package:musicx/ui/plugins/update_row.dart';
 import 'package:musicx/ui/search/search_page.dart';
+import 'package:musicx/ui/widgets/app_bottom_nav.dart';
 import 'package:musicx/ui/widgets/mini_player_bar.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -282,29 +283,56 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
     final isDesktop = MediaQuery.of(context).size.width >= 760;
     final hasSong = ref.watch(playerControllerProvider).current != null;
+    final ui = context.musicx;
 
     if (isDesktop) {
-      return Scaffold(
-        body: Column(
-          children: [
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Sidebar(
-                    index: _index,
-                    onSelect: (i) => setState(() => _index = i),
-                    onOpenSettings: _openSettings,
-                    onOpenPlaylist: _openPlaylist,
+      final sidebar = _Sidebar(
+        index: _index,
+        onSelect: (i) => setState(() => _index = i),
+        onOpenSettings: _openSettings,
+        onOpenPlaylist: _openPlaylist,
+      );
+      // 奶油气泡桌面:播放胶囊只跟在内容区下方(像浮在卡片上),
+      // 不像纸墨红/深海那样通栏横跨侧栏。
+      if (ui.isCream) {
+        return Scaffold(
+          body: SafeArea(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                sidebar,
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Expanded(child: _content()),
+                      if (hasSong) MiniPlayerBar(onOpen: _openPlayer),
+                    ],
                   ),
-                  const VerticalDivider(width: 1),
-                  Expanded(child: _content()),
-                ],
-              ),
+                ),
+              ],
             ),
-            // 迷你播放条通栏:横跨左侧边栏 + 右侧内容区(有歌时)
-            if (hasSong) MiniPlayerBar(onOpen: _openPlayer),
-          ],
+          ),
+        );
+      }
+      return Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    sidebar,
+                    const VerticalDivider(width: 1),
+                    Expanded(child: _content()),
+                  ],
+                ),
+              ),
+              // 迷你播放条通栏:横跨左侧边栏 + 右侧内容区(有歌时)
+              if (hasSong) MiniPlayerBar(onOpen: _openPlayer),
+            ],
+          ),
         ),
       );
     }
@@ -316,26 +344,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           if (hasSong) MiniPlayerBar(onOpen: _openPlayer),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(AppIcons.explore),
-            selectedIcon: Icon(AppIcons.exploreActive),
-            label: '发现',
-          ),
-          NavigationDestination(
-            icon: Icon(AppIcons.libraryOutlined),
-            selectedIcon: Icon(AppIcons.library),
-            label: '我的',
-          ),
-          NavigationDestination(
-            icon: Icon(AppIcons.settings),
-            selectedIcon: Icon(AppIcons.settingsActive),
-            label: '设置',
-          ),
-        ],
+      bottomNavigationBar: AppBottomNav(
+        index: _index,
+        onSelect: (i) => setState(() => _index = i),
       ),
     );
   }
@@ -361,35 +372,102 @@ class _Sidebar extends ConsumerWidget {
     (AppIcons.settings, AppIcons.settingsActive, '设置'),
   ];
 
+  static String _greeting() {
+    final h = DateTime.now().hour;
+    if (h < 6) return '夜深了';
+    if (h < 12) return '早上好';
+    if (h < 18) return '下午好';
+    return '晚上好';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final ui = context.musicx;
     final lib = ref.watch(libraryControllerProvider);
     final downloads = ref.watch(downloadControllerProvider);
 
     return Container(
       width: 220,
-      color: scheme.surfaceContainerLow,
+      color: (ui.isPaper || ui.isCream)
+          ? ui.background
+          : scheme.surfaceContainerLow,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Logo
+            // Logo:纸墨红用宋体黑字,深海用品牌渐变,奶油用头像 + 问候。
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
-              child: ShaderMask(
-                shaderCallback: (bounds) =>
-                    AppTheme.accentGradient.createShader(bounds),
-                child: Text(
-                  'MusicX',
-                  style: textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                    letterSpacing: -.5,
-                  ),
-                ),
-              ),
+              child: ui.isCream
+                  ? Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: ui.accentGradient,
+                            boxShadow: [
+                              BoxShadow(
+                                color: ui.accent.withValues(alpha: .22),
+                                blurRadius: 14,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            AppIcons.music,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'MusicX',
+                                style: textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: ui.text,
+                                ),
+                              ),
+                              Text(
+                                _greeting(),
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  color: ui.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  : ui.isPaper
+                  ? Text(
+                      'MusicX',
+                      style: textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: ui.text,
+                        letterSpacing: .02,
+                      ),
+                    )
+                  : ShaderMask(
+                      shaderCallback: (bounds) =>
+                          ui.accentGradient.createShader(bounds),
+                      child: Text(
+                        'MusicX',
+                        style: textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          letterSpacing: -.5,
+                        ),
+                      ),
+                    ),
             ),
             const Divider(height: 1),
             // 导航项
@@ -588,33 +666,35 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ui = context.musicx;
+    final radius = ui.isPaper
+        ? 4.0
+        : (ui.isCream ? 999.0 : ui.controlRadius);
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Material(
         color: selected
-            ? scheme.primary.withValues(alpha: .14)
+            ? ui.accent.withValues(alpha: ui.isDark ? .18 : .12)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(radius),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(radius),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
             child: Row(
               children: [
                 Icon(
                   selected ? selectedIcon : icon,
-                  size: 22,
-                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                  size: ui.isPaper ? 20 : 22,
+                  color: selected ? ui.accent : scheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 12),
                 Text(
                   label,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected
-                        ? scheme.onSurface
-                        : scheme.onSurfaceVariant,
+                    color: selected ? ui.text : scheme.onSurfaceVariant,
                   ),
                 ),
               ],

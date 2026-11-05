@@ -4,7 +4,7 @@ import 'package:musicx/ui/icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:musicx/core/download/download_controller.dart';
 import 'package:musicx/models/music_item.dart';
-import 'package:musicx/theme/app_theme.dart';
+import 'package:musicx/theme/musicx_style.dart';
 import 'package:musicx/ui/widgets/playlist_picker.dart';
 
 /// 弹出音质选择器并下载歌曲。
@@ -110,12 +110,14 @@ class _QualityTile extends StatelessWidget {
         width: 38,
         height: 38,
         decoration: BoxDecoration(
-          gradient: AppTheme.softGradient,
+          gradient: context.musicx.softGradient,
           borderRadius: BorderRadius.circular(11),
         ),
-        child: const Icon(
+        child: Icon(
           AppIcons.download,
-          color: Colors.white,
+          color: context.musicx.isDeepSea
+              ? const Color(0xFF071018)
+              : Colors.white,
           size: 18,
         ),
       ),

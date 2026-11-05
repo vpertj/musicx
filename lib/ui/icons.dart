@@ -57,6 +57,7 @@ abstract final class AppIcons {
   static const IconData favoriteActive = TablerIcons.heart_filled;
   static const IconData checkCircle = TablerIcons.circle_check;
   static const IconData checkCircleOutlined = TablerIcons.circle_check;
+  static const IconData circle = TablerIcons.circle;
   static const IconData cancel = TablerIcons.circle_x;
   static const IconData removeCircle = TablerIcons.circle_minus;
   static const IconData addCircle = TablerIcons.circle_plus;
