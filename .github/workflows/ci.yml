@@ -20,6 +20,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.44.9  # 与本机一致;新版 stable 要求 Gradle>=9.3.1
           cache: true
 
       - name: Install dependencies
@@ -46,6 +47,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.44.9  # 与本机一致;新版 stable 要求 Gradle>=9.3.1
           cache: true
 
       - name: Install dependencies
@@ -73,6 +75,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.44.9  # 与本机一致;新版 stable 要求 Gradle>=9.3.1
           cache: true
 
       - name: Install dependencies
@@ -110,6 +113,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.44.9  # 与本机一致;新版 stable 要求 Gradle>=9.3.1
           cache: true
 
       - name: Install dependencies
