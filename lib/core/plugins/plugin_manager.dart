@@ -9,6 +9,7 @@ import 'package:musicx/core/plugins/auto_source_order.dart';
 import 'package:musicx/core/plugins/plugin_store.dart';
 import 'package:musicx/core/plugins/preview_detector.dart';
 import 'package:musicx/core/plugins/stream_matching.dart';
+import 'package:musicx/core/plugins/cjk_t2s.dart';
 import 'package:musicx/core/search/original_filter.dart';
 import 'package:musicx/core/plugins/result_normalizer.dart';
 import 'package:musicx/core/plugins/search_failure.dart';
@@ -29,6 +30,10 @@ class PluginManager {
   /// 延迟初始化;随 manager 生命周期存活,不主动关闭。
   HttpClient? _dartIoClient;
   HttpClient get _dartIo => _dartIoClient ??= HttpClient();
+
+  /// GD(joox)后台解析调用时间戳与 429 冷却期(限频护栏)。
+  final List<DateTime> _gdCalls = [];
+  DateTime? _gdCooldownUntil;
 
   PluginManager(
     this.rootDir, {
@@ -498,6 +503,63 @@ class PluginManager {
   final Map<String, ({Map<String, dynamic> result, DateTime expiry})>
   _mediaCache = {};
 
+  /// GD 限频预算判定(纯函数,便于单测):10s 窗口 <4 次、60s 窗口 <8 次。
+  /// [calls] 就地剪枝:>60s 的时间戳移除。
+  @visibleForTesting
+  static bool gdBudgetAllows(List<DateTime> calls, DateTime now) {
+    calls.removeWhere((t) => now.difference(t) > const Duration(minutes: 1));
+    final in10s = calls.where((t) => now.difference(t) <= const Duration(seconds: 10)).length;
+    if (in10s >= 4) return false;
+    return calls.length < 8;
+  }
+
+  /// 第零轮:GD(joox)正版优先解析。返回 null 时由调用方回退原生链路。
+  /// 匹配规则 _sameSong(歌名归一化相等 + 歌手有交集),绝不串歌;
+  /// 429 → 60s 冷却;限频预算内每首歌最多 2 次 GD 调用(搜索+取流)。
+  Future<Map<String, dynamic>?> _resolveViaGdJoox({
+    required List<PluginInfo> plugins,
+    required Map<String, dynamic> musicItem,
+    required String quality,
+    required Duration timeout,
+  }) async {
+    final title = (musicItem['title'] as String?)?.trim() ?? '';
+    final artist = (musicItem['artist'] as String?)?.trim() ?? '';
+    if (title.isEmpty) return null;
+    final gdList = plugins.where((p) => p.platform == kGdJooxPlatform).toList();
+    if (gdList.isEmpty) return null;
+    final now = DateTime.now();
+    if (_gdCooldownUntil != null && now.isBefore(_gdCooldownUntil!)) return null;
+    if (!gdBudgetAllows(_gdCalls, now)) return null;
+
+    final keyword = artist.isEmpty ? title : '$title $artist';
+    try {
+      _gdCalls.add(now);
+      final source = await File(gdList.first.path).readAsString();
+      final found = await _sandbox.callPlugin(source, 'search', [
+        keyword,
+        1,
+        'music',
+      ], timeout: timeout);
+      _normalizeResults(found, platform: gdList.first.platform);
+      for (final raw in (found['data'] as List?) ?? const []) {
+        if (raw is! Map) continue;
+        final candidate = Map<String, dynamic>.from(raw);
+        if (!_sameSong(candidate, musicItem)) continue;
+        _gdCalls.add(DateTime.now());
+        final media = await _callGetMediaSource(gdList.first, candidate, quality, timeout);
+        final url = media['url'] as String?;
+        if (url == null || url.isEmpty) continue;
+        if (await _isPreviewAudio(url, candidate, sourcePlatform: gdList.first.platform)) continue;
+        return {...media, 'crossSource': gdList.first.platform};
+      }
+    } catch (e) {
+      if ('$e'.contains('429')) {
+        _gdCooldownUntil = DateTime.now().add(const Duration(seconds: 60));
+      }
+    }
+    return null;
+  }
+
   String _mediaCacheKey(Map<String, dynamic> musicItem, String quality) =>
       '${musicItem['platform']}|${musicItem['songId'] ?? musicItem['id']}|$quality';
 
@@ -530,84 +592,6 @@ class PluginManager {
     return result;
   }
 
-  /// 取流慢的源(实测:腾讯经第三方中转约 2s)。
-  bool _isSlowStreamSource(String? platform) {
-    if (platform == null) return false;
-    final p = platform.toLowerCase();
-    return p.contains('腾讯') || p.contains('qq');
-  }
-
-  /// 在快源上找同一首歌的播放地址(严格校验,绝不串歌)。
-  Future<Map<String, dynamic>?> _fastStreamFromOtherSources(
-    Map<String, dynamic> musicItem, {
-    required List<PluginInfo> plugins,
-    required String quality,
-    required Duration timeout,
-  }) async {
-    final wantPlatform = musicItem['platform'] as String?;
-    final title = '${musicItem['title'] ?? ''}';
-    final artist = '${musicItem['artist'] ?? ''}';
-    final durationMs = musicItem['duration'] as num?;
-    if (title.isEmpty || artist.isEmpty) return null;
-
-    final candidates =
-        plugins.where((p) => p.platform != wantPlatform).toList()..sort(
-          (a, b) => streamSpeedScore(
-            a.platform,
-          ).compareTo(streamSpeedScore(b.platform)),
-        );
-
-    for (final plugin in candidates.take(2)) {
-      // 只有快源参与(慢源没有意义)
-      if (streamSpeedScore(plugin.platform) > 2) continue;
-      try {
-        final source = await File(plugin.path).readAsString();
-        final found = await _sandbox.callPlugin(source, 'search', [
-          '$title $artist',
-          1,
-          'music',
-        ], timeout: timeout);
-        _normalizeResults(found, platform: plugin.platform);
-        final data = (found['data'] as List?) ?? const [];
-        for (final raw in data.take(6)) {
-          if (raw is! Map) continue;
-          final candidate = Map<String, dynamic>.from(raw);
-          _normalizeResults({'data': [candidate]}, platform: plugin.platform);
-          if (!isSameSongStrict(
-            title: title,
-            artist: artist,
-            durationMs: durationMs,
-            otherTitle: '${candidate['title'] ?? ''}',
-            otherArtist: '${candidate['artist'] ?? ''}',
-            otherDurationMs: candidate['duration'] as num?,
-          )) {
-            continue;
-          }
-          final media = await _callGetMediaSource(
-            plugin,
-            candidate,
-            quality,
-            timeout,
-          );
-          final url = media['url'] as String?;
-          if (url == null || url.isEmpty) continue;
-          // 与正常流程同口径:试听片段不接受
-          if (await _isPreviewAudio(
-            url,
-            musicItem,
-            sourcePlatform: plugin.platform,
-          )) {
-            continue;
-          }
-          return {...media, 'crossSource': plugin.platform};
-        }
-      } catch (_) {
-        // 换下一个快源
-      }
-    }
-    return null;
-  }
-
   /// 预取播放地址(只预热缓存,不抛错 —— 供切歌提速,失败不影响播放)。
   Future<void> prefetchMediaSource(
     Map<String, dynamic> musicItem, {
@@ -628,17 +612,17 @@ class PluginManager {
     final plugins = await listPlugins();
     final wantPlatform = musicItem['platform'] as String?;
 
-    // 第零轮(提速):慢源(实测腾讯取流 ~2s)先尝试在**快源**上取同一首歌的
-    // 地址(念心 ~28ms / 网易 ~159ms)。匹配用严格校验(歌名规范化相等 +
-    // 主歌手一致 + 时长差 ≤3s),任何一项不满足就回退正常流程 —— 宁慢不串歌。
-    if (_isSlowStreamSource(wantPlatform)) {
-      final fast = await _fastStreamFromOtherSources(
-        musicItem,
+    // 第零轮(GD joox 优先):正版完整曲优先。实测(2026-12-24)念心代理把
+    // 320k mp3 请求 302 成 .aac 降级音频,VIP 歌在官方源只有试听;GD joox
+    // 正版免登录,故最先尝试。匹配不到/限频/故障时静默回退后续链路。
+    if (wantPlatform != kGdJooxPlatform) {
+      final gd = await _resolveViaGdJoox(
         plugins: plugins,
+        musicItem: musicItem,
         quality: quality,
         timeout: timeout,
       );
-      if (fast != null) return fast;
+      if (gd != null) return gd;
     }
 
     // 第一轮:精确匹配指定插件
@@ -742,6 +726,8 @@ class PluginManager {
 
     // 到其它音源里搜(自动顺序:网易 → 腾讯 → 酷我 …)
     for (final plugin in _prioritizeAutoPlugins(plugins)) {
+      // GD 已在第零轮试过;限频预算下重复搜索纯属浪费配额。
+      if (plugin.platform == kGdJooxPlatform) continue;
       if (plugin.platform == wantPlatform) continue;
       try {
         final source = await File(plugin.path).readAsString();
@@ -789,11 +775,11 @@ class PluginManager {
       RegExp(r'[\s\(\)\[\]【】\-—_·.,，、]'),
       '',
     );
-    final ta = norm(a['title']);
-    final tb = norm(b['title']);
+    final ta = normalizeCjk(norm(a["title"]));
+    final tb = normalizeCjk(norm(b["title"]));
     if (ta.isEmpty || ta != tb) return false;
-    final aa = norm(a['artist']);
-    final ab = norm(b['artist']);
+    final aa = normalizeCjk(norm(a["artist"]));
+    final ab = normalizeCjk(norm(b["artist"]));
     if (aa.isEmpty || ab.isEmpty) return true;
     if (aa == ab) return true;
     // 歌手串常见「A/B」「A、B」「A feat. B」,做包含判断

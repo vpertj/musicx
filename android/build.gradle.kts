@@ -1,5 +1,8 @@
 allprojects {
     repositories {
+        // 国内镜像优先(同 settings.gradle.kts)
+        maven("https://maven.aliyun.com/repository/google")
+        maven("https://maven.aliyun.com/repository/central")
         google()
         mavenCentral()
     }

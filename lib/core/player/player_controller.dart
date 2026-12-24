@@ -436,6 +436,7 @@ class PlayerController extends Notifier<PlayerState> {
     try {
       final manager = ref.read(pluginManagerProvider);
       final media = await manager.resolveMediaSource(current.toJson());
+      if (!ref.mounted) return _PlayOutcome.superseded;
       // 播放令牌:请求期间若已被更新请求取代(快速连点 next/切歌),放弃本次播放,
       // 避免旧歌在解析完成后覆盖/打断当前曲目。
       if (token != _playToken) return _PlayOutcome.superseded;
@@ -444,6 +445,7 @@ class PlayerController extends Notifier<PlayerState> {
       _prefetchNext();
       final service = ref.read(playerServiceProvider);
       await service.playUrl(url, nowPlaying: _nowPlayingOf(current));
+      if (!ref.mounted) return _PlayOutcome.superseded;
       if (token != _playToken) return _PlayOutcome.superseded;
       // 关键:先切到「播放中」并把歌词清空,歌词在后台再取。
       // 此前这里 await 歌词解析后才置为播放中,而歌词解析包含重试与跨源兜底
@@ -463,6 +465,7 @@ class PlayerController extends Notifier<PlayerState> {
       if (e.toString().contains('Loading interrupted')) {
         return _PlayOutcome.superseded;
       }
+      if (!ref.mounted) return _PlayOutcome.failed;
       state = state.copyWith(error: e.toString(), isLoading: false);
       return _PlayOutcome.failed;
     }
@@ -481,6 +484,7 @@ class PlayerController extends Notifier<PlayerState> {
       final manager = ref.read(pluginManagerProvider);
       final text = await manager.resolveLyric(song.toJson());
       if (token != _playToken) return; // 已切到别的歌,丢弃
+      if (!ref.mounted) return;
       state = state.copyWith(lyric: parseLrc(text));
       if (sidecarPath != null && text.trim().isNotEmpty) {
         await writeLyricSidecar(sidecarPath, text);

@@ -56,6 +56,12 @@ const List<String> kCanonicalAutoOrder = [
   '酷我(念心音源)', // 酷我系:实测取流最快的代理源
 ];
 
+/// GD 音乐台(joox 源)的平台名(gd_joox.js)。
+///
+/// 播放解析用它识别 GD 插件并优先取流;搜索自动线路里它归 other 档
+/// (最后尝试):搜索交给官方平台,GD 的限频额度只花在取流上。
+const String kGdJooxPlatform = 'GD音乐台(joox)';
+
 /// 同档次内的固定次序;不在表里的排最后(再按平台名兜底)。
 int _canonicalRank(String platform) {
   final i = kCanonicalAutoOrder.indexOf(platform);
