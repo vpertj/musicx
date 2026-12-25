@@ -3,7 +3,7 @@
     {
       "name": "GD音乐台(joox)",
       "platform": "GD音乐台(joox)",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "asset": "assets/plugins/gd_joox.js",
       "author": "GD Studio",
       "sourceUrl": "https://raw.githubusercontent.com/ThomasBy2025/musicfree/main/plugins/gd_joox.js"

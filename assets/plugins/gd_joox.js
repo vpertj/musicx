@@ -25,7 +25,8 @@ const BR_MAP = {
   super: "999",
 };
 
-// 封面直链(joox 公开图片域名,GD pic 接口返回的就是这个模式),
+// 封面直链:必须用 pic_id(搜索结果自带),实测(2026-12-25)用歌曲 id 拼
+// image.joox.com/JOOXcover/0/<id>/300 会 404;pic_id 模式 200 image/jpeg。
 // 搜索结果直接带上,不额外消耗 GD API 限频。
 function coverUrl(id) {
   return "https://image.joox.com/JOOXcover/0/" + encodeURIComponent(id) + "/300";
@@ -38,7 +39,7 @@ function formatMusicItem(_) {
     title: he.decode(_.name || ""),
     artist: (_.artist || []).join(","),
     album: he.decode(_.album || ""),
-    artwork: id ? coverUrl(id) : undefined,
+    artwork: _.pic_id ? coverUrl(_.pic_id) : undefined,
   };
 }
 
@@ -109,7 +110,7 @@ async function getLyric(musicItem) {
 module.exports = {
   platform: "GD音乐台(joox)",
   author: "GD Studio",
-  version: "1.0.0",
+  version: "1.0.1",
   appVersion: ">0.1.0-alpha.0",
   srcUrl: "https://raw.githubusercontent.com/ThomasBy2025/musicfree/main/plugins/gd_joox.js",
   cacheControl: "no-cache",

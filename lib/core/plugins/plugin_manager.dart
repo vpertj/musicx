@@ -553,8 +553,16 @@ class PluginManager {
         return {...media, 'crossSource': gdList.first.platform};
       }
     } catch (e) {
-      if ('$e'.contains('429')) {
+      final msg = '$e';
+      if (msg.contains('429')) {
         _gdCooldownUntil = DateTime.now().add(const Duration(seconds: 60));
+      } else if (msg.contains('Timeout') ||
+          msg.contains('timed out') ||
+          msg.contains('SocketException') ||
+          msg.contains('Failed host lookup')) {
+        // 服务不可用(超时/DNS 失败):熔断 120s,期间直接走家源,
+        // 避免每首歌都白等一次 GD 超时。
+        _gdCooldownUntil = DateTime.now().add(const Duration(seconds: 120));
       }
     }
     return null;
@@ -612,10 +620,16 @@ class PluginManager {
     final plugins = await listPlugins();
     final wantPlatform = musicItem['platform'] as String?;
 
-    // 第零轮(GD joox 优先):正版完整曲优先。实测(2026-12-24)念心代理把
-    // 320k mp3 请求 302 成 .aac 降级音频,VIP 歌在官方源只有试听;GD joox
-    // 正版免登录,故最先尝试。匹配不到/限频/故障时静默回退后续链路。
-    if (wantPlatform != kGdJooxPlatform) {
+    // GD 位置决策(2026-12-25):GD 限频 1min≤10,每首歌都先烧 2 次配额会
+    // 频繁 429 拖慢解析。网易/腾讯官方源直连优先 —— 免费歌官方 CDN 全曲秒开,
+    // VIP 试听会被检测拒掉再落 GD 兜底;念心类代理源(酷我系)实测有 .aac 降级,
+    // 音质不可信,让 GD 正版先行;未知平台与 GD 自身的歌也 GD 先行。
+    final homeKind = (wantPlatform == null || wantPlatform == kGdJooxPlatform)
+        ? null
+        : classifySource(SourceIdentity(platform: wantPlatform));
+    final gdFirst = homeKind == null ||
+        (homeKind != SourceKind.netease && homeKind != SourceKind.tencent);
+    if (gdFirst && wantPlatform != kGdJooxPlatform) {
       final gd = await _resolveViaGdJoox(
         plugins: plugins,
         musicItem: musicItem,
@@ -690,6 +704,18 @@ class PluginManager {
           }
         }
       }
+    }
+
+    // GD 兜底(官方平台家源失败/VIP 试听被拒后):按歌名+歌手到 joox 匹配
+    // 正版完整曲。放跨源换源之前,优先级高于其余第三方源。
+    if (!gdFirst && wantPlatform != kGdJooxPlatform) {
+      final gd = await _resolveViaGdJoox(
+        plugins: plugins,
+        musicItem: musicItem,
+        quality: quality,
+        timeout: timeout,
+      );
+      if (gd != null) return gd;
     }
 
     // 第三轮:跨源换源。QQ/网易的 VIP 歌曲常只给 20 秒试听,
